@@ -1,6 +1,18 @@
 [
-  { "name": "1-cover.jpg", "query": "?shot=cover&seed=1" },
-  { "name": "2-chase.jpg", "query": "?shot=play&seed=1" },
-  { "name": "3-door-open.jpg", "query": "?shot=door&seed=1" },
-  { "name": "4-cleared.jpg", "query": "?shot=clear&seed=1" }
+  {
+    "name": "1-cover.jpg",
+    "query": "?shot=cover&seed=5"
+  },
+  {
+    "name": "2-chase.jpg",
+    "query": "?shot=play&seed=1"
+  },
+  {
+    "name": "3-door-open.jpg",
+    "query": "?shot=door&seed=1"
+  },
+  {
+    "name": "4-cleared.jpg",
+    "query": "?shot=clear&seed=1"
+  }
 ]
