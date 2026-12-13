@@ -251,7 +251,7 @@ function drawPlayer(ctx, run, geo) {
   ctx.fillStyle = 'rgba(23,63,58,0.3)';
   ctx.beginPath(); ctx.ellipse(x, oy + p.y * cell + cell * 0.34, cell * 0.3, cell * 0.1, 0, 0, Math.PI * 2); ctx.fill();
   if (p.invulnerable > 0 && Math.floor(run.clock * 10) % 2 === 0) ctx.globalAlpha = 0.45;
-  const s = cell * 1.32;
+  const s = cell * 2.2; // hero reads at thumbnail size
   const flip = p.faceX < -0.15 ? -1 : 1;
   ctx.save();
   ctx.translate(x, y);
@@ -302,13 +302,13 @@ function drawPlayer(ctx, run, geo) {
   ctx.restore();
   ctx.globalAlpha = 1;
   // Name plate so the hero reads instantly
-  ctx.font = `900 ${Math.max(10, cell * 0.3)}px system-ui, sans-serif`;
+  ctx.font = `900 ${Math.max(14, cell * 0.5)}px system-ui, sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 5;
   ctx.strokeStyle = 'rgba(23,63,58,0.85)';
-  ctx.strokeText('YOU', x, y - cell * 0.78);
+  ctx.strokeText('YOU', x, y - cell * 1.28);
   ctx.fillStyle = PALETTE.cream;
-  ctx.fillText('YOU', x, y - cell * 0.78);
+  ctx.fillText('YOU', x, y - cell * 1.28);
 }
 
 function drawGuardian(ctx, run, geo) {
@@ -318,18 +318,9 @@ function drawGuardian(ctx, run, geo) {
   const enraged = run.coresTaken >= 9 && g.stun <= 0;
   const bob = Math.abs(Math.sin(run.clock * (enraged ? 11 : 8))) * cell * 0.06;
   const y = oy + g.y * cell - bob;
-  // Telegraph: dotted first steps of its hunt path
-  if (g.stun <= 0) {
-    ctx.fillStyle = 'rgba(215,38,61,0.55)';
-    for (const [cx, cy] of g.path.slice(0, 5)) {
-      ctx.beginPath();
-      ctx.arc(ox + (cx + 0.5) * cell, oy + (cy + 0.5) * cell, cell * 0.09, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
   ctx.fillStyle = 'rgba(23,63,58,0.35)';
   ctx.beginPath(); ctx.ellipse(x, oy + g.y * cell + cell * 0.42, cell * 0.46, cell * 0.14, 0, 0, Math.PI * 2); ctx.fill();
-  const s = cell * 1.62; // deliberately bigger than the hero
+  const s = cell * 2.8; // deliberately bigger than the hero, thumbnail-readable
   const flip = g.faceX < 0 ? -1 : 1;
   ctx.save();
   ctx.translate(x, y);
@@ -409,14 +400,14 @@ function drawGuardian(ctx, run, geo) {
     ctx.fillStyle = PALETTE.sky;
     ctx.fillText('✦ ✦ ✦', x, y - cell * 0.95);
   }
-  ctx.font = `900 ${Math.max(10, cell * 0.3)}px system-ui, sans-serif`;
+  ctx.font = `900 ${Math.max(14, cell * 0.5)}px system-ui, sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 5;
   ctx.strokeStyle = 'rgba(51,24,47,0.9)';
   const label = enraged ? 'GUARDIAN — ENRAGED!' : 'GUARDIAN';
-  ctx.strokeText(label, x, y - cell * 1.18);
+  ctx.strokeText(label, x, y - cell * 2.15);
   ctx.fillStyle = enraged ? '#ff8fa3' : '#ffd9a0';
-  ctx.fillText(label, x, y - cell * 1.18);
+  ctx.fillText(label, x, y - cell * 2.15);
 }
 
 export function drawStage(ctx, run) {
@@ -456,6 +447,20 @@ export function drawStage(ctx, run) {
   }
   drawGuardian(ctx, run, geo);
   drawPlayer(ctx, run, geo);
+  // Chase trail: dashed red line along its real BFS hunt path, guardian -> hero,
+  // so the pursuit reads without reading any small text.
+  if (run.guardian.stun <= 0 && run.guardian.path.length) {
+    ctx.strokeStyle = 'rgba(215,38,61,0.85)';
+    ctx.lineWidth = Math.max(3, cell * 0.16);
+    ctx.lineCap = 'round';
+    ctx.setLineDash([cell * 0.34, cell * 0.24]);
+    ctx.beginPath();
+    ctx.moveTo(ox + run.guardian.x * cell, oy + run.guardian.y * cell);
+    for (const [cx, cy] of run.guardian.path) ctx.lineTo(ox + (cx + 0.5) * cell, oy + (cy + 0.5) * cell);
+    ctx.lineTo(ox + run.player.x * cell, oy + run.player.y * cell);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   for (const p of run.particles) {
     ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
     ctx.fillStyle = p.color;
@@ -485,6 +490,29 @@ export function drawStage(ctx, run) {
     vignette.addColorStop(1, `rgba(215,38,61,${0.16 + strength * 0.22 + Math.sin(run.clock * 6) * 0.04})`);
     ctx.fillStyle = vignette;
     ctx.fillRect(STAGE.x, STAGE.y, STAGE.width, STAGE.height);
+  }
+  // Crisis callout: guardian within 4 steps — big numeric jeopardy + the real
+  // caught consequence (world.js caught(): -1 heart, combo reset).
+  if (run.screen === 'play' && run.guardian.stun <= 0 && run.guardian.stepsAway <= 4) {
+    const left = Math.max(0, 12 - run.coresTaken);
+    const main = left > 0
+      ? `GUARDIAN ${run.guardian.stepsAway} STEPS BEHIND — ${left} CORES TO OPEN THE DAWN DOOR!`
+      : `GUARDIAN ${run.guardian.stepsAway} STEPS BEHIND — DAWN DOOR OPEN, RUN!`;
+    ctx.font = '900 29px system-ui, sans-serif';
+    const tw = Math.min(STAGE.width - 24, ctx.measureText(main).width + 48);
+    const bx = STAGE.x + (STAGE.width - tw) / 2;
+    const by = STAGE.y + STAGE.height - 86;
+    ctx.fillStyle = 'rgba(164,19,42,0.94)';
+    roundRect(ctx, bx, by, tw, 74, 12); ctx.fill();
+    ctx.strokeStyle = PALETTE.goldBright;
+    ctx.lineWidth = 3;
+    roundRect(ctx, bx, by, tw, 74, 12); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff7e6';
+    ctx.fillText(main, STAGE.x + STAGE.width / 2, by + 25, tw - 28);
+    ctx.font = '900 19px system-ui, sans-serif';
+    ctx.fillStyle = '#ffd9a0';
+    ctx.fillText('CAUGHT = \u22121 HEART \u00b7 COMBO LOST', STAGE.x + STAGE.width / 2, by + 55, tw - 28);
   }
   // Banner ribbon across the top of the stage
   if (run.clock < run.bannerUntil && run.banner) {

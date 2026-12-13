@@ -42,15 +42,18 @@ function escapeWaypoint(run) {
   return path[Math.min(1, path.length - 1)] ?? null;
 }
 
-function autopilotInput(run) {
-  const targetPath = exitOpen(run)
+function autopilotInput(run, scene) {
+  // Cover crisis beat: at 8/12 cores the runner heads for the Dawn Door instead
+  // of collecting more, so the guardian closes to 3-4 steps at exactly 8/12.
+  const coverCrisis = scene === 'cover' && run.coresTaken >= 8;
+  const targetPath = exitOpen(run) || coverCrisis
     ? findPath(run.maze, Math.floor(run.player.x), Math.floor(run.player.y), run.exit.x, run.exit.y)
     : nearestCorePath(run);
   if (!targetPath?.length) return { x: 0, y: 0, dash: false };
   const guardianDistance = Math.hypot(run.player.x - run.guardian.x, run.player.y - run.guardian.y);
   let waypoint = targetPath[Math.min(1, targetPath.length - 1)];
   let dash = guardianDistance < 5;
-  if (run.guardian.stepsAway <= 5 && run.guardian.stun <= 0) {
+  if (!coverCrisis && run.guardian.stepsAway <= 5 && run.guardian.stun <= 0) {
     if (run.guardian.stepsAway <= 3 && run.pulseCooldown <= 0) firePulse(run);
     const escape = escapeWaypoint(run);
     if (escape) { waypoint = escape; dash = true; }
@@ -63,18 +66,21 @@ function autopilotInput(run) {
 export function playShotScene(run, scene) {
   const step = 1 / 60;
   const limits = { cover: 150, play: 240, door: 420, clear: 900 };
-  const coreTargets = { cover: 7, play: 10, door: 12, clear: 12 };
+  const coreTargets = { cover: 8, play: 10, door: 12, clear: 12 };
   let guard = 0;
   while (guard < (limits[scene] ?? 150) * 60) {
     guard += 1;
-    updateRun(run, autopilotInput(run), step);
+    updateRun(run, autopilotInput(run, scene), step);
     run.events.length = 0;
     if (run.screen !== 'play') break;
-    if (scene === 'cover' && run.coresTaken >= coreTargets.cover && run.guardian.stepsAway <= 9) break;
+    if (scene === 'cover' && run.coresTaken >= coreTargets.cover
+      && run.guardian.stepsAway >= 3 && run.guardian.stepsAway <= 4
+      && run.player.x >= 4 && run.player.x <= run.maze.cols - 5
+      && run.player.y >= 3 && run.player.y <= run.maze.rows - 4) break;
     if (scene === 'play' && run.coresTaken >= coreTargets.play) break;
     if (scene === 'door' && exitOpen(run)) {
       for (let i = 0; i < 60 * 3 && run.screen === 'play'; i += 1) {
-        updateRun(run, autopilotInput(run), step);
+        updateRun(run, autopilotInput(run, scene), step);
         run.events.length = 0;
       }
       break;
